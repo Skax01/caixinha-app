@@ -50,12 +50,15 @@
     var v = {}; root.querySelectorAll('[data-k]').forEach(function (x) { v[x.getAttribute('data-k')] = x.value.trim(); }); return v;
   }
 
-  /* ui.dialog({title,msg,fields,actions,check}) → Promise<{act,v}|null>
-     actions: {l,k,c} — c: g (neutro) | d (perigo) | ok | t (texto); k:null = cancelar; nv:true = não valida. */
+  /* ui.dialog({title,msg,fields,actions,check,corner}) → Promise<{act,v}|null>
+     actions: {l,k,c} — c: g (neutro) | d (perigo) | ok | t (texto); k:null = cancelar; nv:true = não valida.
+     corner: {l,ic,run(v)} — botão pequeno no canto do título que roda sem fechar o diálogo (ex.: copiar). */
   ui.dialog = function (o) {
     return new Promise(function (resolve) {
       var d = make(o.wide), sh = d.firstChild, fields = o.fields || [], acts = o.actions || [], dirty = false, done = false;
-      sh.innerHTML = '<form novalidate><h3 id="' + d.dataset.tid + '">' + esc(o.title) + '</h3>' + (o.msg ? '<p class="msg">' + esc(o.msg) + '</p>' : '') +
+      var ttl = '<h3 id="' + d.dataset.tid + '">' + esc(o.title) + '</h3>';
+      if (o.corner) ttl = '<div class="sheet-hd">' + ttl + '<button type="button" class="btn g sm" data-corner="1">' + (o.corner.ic ? ui.icon(o.corner.ic, 's') : '') + esc(o.corner.l) + '</button></div>';
+      sh.innerHTML = '<form novalidate>' + ttl + (o.msg ? '<p class="msg">' + esc(o.msg) + '</p>' : '') +
         fields.map(field).join('') + '<div class="field-err" role="alert"></div><div class="acts' + (o.inline ? ' inline' : '') + '">' +
         acts.map(function (a, i) { return '<button type="' + (i === acts.findIndex(function (x) { return !x.c && !x.sub; }) ? 'submit' : 'button') + '" class="btn ' + (a.c || '') + '" data-i="' + i + '">' + esc(a.l) + '</button>'; }).join('') + '</div></form>';
       var form = sh.firstChild, err = sh.querySelector('.field-err');
@@ -67,7 +70,7 @@
         finish({ act: a.k, v: v });
       }
       form.addEventListener('submit', function (e) { e.preventDefault(); var p = acts.find(function (a) { return !a.c && !a.sub; }) || acts[0]; if (p) run(p); });
-      form.addEventListener('click', function (e) { var b = e.target.closest('button[data-i]'); if (b && b.type === 'button') run(acts[+b.getAttribute('data-i')]); });
+      form.addEventListener('click', function (e) { if (o.corner && e.target.closest('button[data-corner]')) return o.corner.run(values(form)); var b = e.target.closest('button[data-i]'); if (b && b.type === 'button') run(acts[+b.getAttribute('data-i')]); });
       form.addEventListener('input', function () { dirty = true; err.textContent = ''; });
       d.addEventListener('cancel', function (e) { e.preventDefault(); finish(null); });
       d.addEventListener('click', function (e) { if (e.target === d && !dirty) finish(null); });

@@ -590,3 +590,7 @@ html{scroll-padding-bottom:104px}
 /* cabeçalho enxuto no celular: só o ponto de cor do salvamento (o nome acessível continua) */
 @media (max-width:399px){#svt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 @media (prefers-contrast:more){:root{--line:#6b7a70;--line2:#4a574f}.card,.stat{box-shadow:0 0 0 1px var(--line2)}}
+/* cabeçalho do diálogo com botão no canto (ex.: Copiar na renovação) */
+.sheet-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.sheet-hd h3{margin-bottom:0;min-width:0}
+.sheet-hd .btn{flex:0 0 auto}

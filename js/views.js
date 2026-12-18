@@ -69,8 +69,11 @@
   ACT.cob = function () {
     var c = cx(), y = S().ano, m = S().mes, late = A.FL === 'atr', ps = late ? K.lateP(c, y, m) : K.pending(c, y, m);
     var tx = 'Caixinha ' + c.nome + ' · ' + MN[m] + '/' + y + '\n' + (late ? 'Atrasados:' : 'Faltam pagar:') + '\n' + ps.map(function (p) { var q = K.cnt(c, p, y, m), n = late ? q.a : q.np + q.a; return '• ' + p.nome + ' – ' + plural(n, 'cota', 'cotas') + ' (' + brl(n * c.valor) + ')'; }).join('\n');
-    (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(function () { ui.toast('Lista copiada. É só colar no WhatsApp'); }, function () { ui.toast('Não foi possível copiar'); });
+    copyTxt(tx, 'Lista copiada. É só colar no WhatsApp');
   };
+  function copyTxt(tx, ok) {
+    (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(function () { ui.toast(ok); }, function () { ui.toast('Não foi possível copiar'); });
+  }
   ACT.st = async function (b) {
     var c = cx(), p = find(c.pess, b.getAttribute('data-id')), y = S().ano, m = S().mes; if (!p) return;
     if (K.stOf(c, p, y, m) === 'mix') return ACT.div(b);
@@ -204,7 +207,7 @@
   /* =================== EMPRÉSTIMOS =================== */
   function loanCard(l) {
     var x = Ln.next(l), pd = l.ins.filter(function (i) { return i.paidAt; }).length, a = Ln.insSum(l, true), b = Ln.insSum(l, false), pct = a + b ? a / (a + b) * 100 : 0;
-    var h = '<div class="card"><div class="row sp"><div class="grow"><b class="wrap-any">' + esc(l.nome) + '</b><div class="note">' + brl(l.principal) + ' · ' + cmaTxt(l.taxa) + '% ' + (l.tipo === 'monthly' ? 'ao mês' : 'fixo') + ' · ' + (l.n === 1 ? '1x (único)' : l.n + 'x') + (l.acr ? ' · acréscimo ' + brl(l.acr) : '') + '</div></div>' + tagLoan(l) + '</div>';
+    var h = '<div class="card"><div class="row sp"><div class="grow"><b class="wrap-any">' + esc(l.nome) + '</b><div class="note">' + brl(l.principal) + ' · ' + cmaTxt(l.taxa) + '% ' + (l.tipo === 'monthly' ? 'ao mês' : 'fixo') + (l.n > 1 ? ' · ' + l.n + 'x' : '') + (l.acr ? ' · acréscimo ' + brl(l.acr) : '') + '</div><div class="note">Solicitado em ' + fd(l.inicio) + '</div></div>' + tagLoan(l) + '</div>';
     if (!l.quit) h += '<div class="row sp mt"><div><div class="note">' + (l.n > 1 ? 'Parcela ' + x.n + '/' + l.n : 'Total a receber') + '</div><b class="amt">' + brl(x.amount) + '</b></div><div class="tr"><div class="note ' + (Ln.isLate(l) ? 'late' : '') + '">' + Ln.dueTxt(x.due) + '</div><b class="' + (Ln.isLate(l) ? 'late' : '') + '">' + fd(x.due) + '</b></div></div>' +
       (l.n > 1 ? '<div class="bar" role="img" aria-label="' + pd + ' de ' + l.n + ' parcelas recebidas"><i data-w="' + pct + '"></i></div><p class="note sm-top">' + pd + ' de ' + l.n + ' parcelas recebidas · faltam ' + brl(b) + '</p>' : '') +
       '<div class="row sm-top"><button class="btn" type="button" data-a="pn" data-id="' + esc(l.id) + '">' + (l.n > 1 ? 'Receber parcela' : 'Receber total') + '</button>' + (l.n === 1 ? '<button class="btn g" type="button" data-a="rn" data-id="' + esc(l.id) + '">Renovar</button>' : '<button class="btn ok" type="button" data-a="qn" data-id="' + esc(l.id) + '">Quitar</button>') + '</div>';
@@ -223,27 +226,22 @@
       (ab.length ? lst(ab) : '<div class="card empty"><div class="fd">Nenhum empréstimo ativo</div><p>Registre o primeiro para acompanhar parcelas e vencimentos.</p><button class="btn" type="button" data-a="emt" data-k="novo">Novo empréstimo</button></div>');
   };
   function newLoanForm() {
-    var t = u.today(), o = '', nm = {}; for (var n = 1; n <= 12; n++) o += '<option value="' + n + '">' + (n === 1 ? '1x (único)' : n + 'x') + '</option>';
+    var t = u.today(), nm = {};
     S().loans.forEach(function (l) { nm[l.nome] = 1; }); A.F1M = false; setTimeout(loanPreview, 0);
     return '<div id="nf"><div class="card"><div class="grid2"><div class="full"><label for="fn">Nome do cliente</label><input id="fn" list="cl" autocomplete="off" maxlength="60" placeholder="Ex.: Maria Souza"><datalist id="cl">' + Object.keys(nm).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
-      '<div><label for="fp">WhatsApp</label><input id="fp" type="tel" inputmode="tel" maxlength="24" placeholder="(11) 99999-9999"></div>' +
+      '<div class="full"><label for="fp">WhatsApp</label><input id="fp" type="tel" inputmode="tel" maxlength="24" placeholder="(11) 99999-9999"></div>' +
       '<div><label for="fv">Valor (R$)</label><input id="fv" inputmode="decimal" maxlength="14" placeholder="1.000,00"></div>' +
-      '<div><label for="fx">Parcelas</label><select id="fx">' + o + '</select></div>' +
-      '<div><label for="fm">Tipo de juros</label><select id="fm"><option value="fixed">Fixo</option><option value="monthly">Ao mês</option></select></div>' +
-      '<p class="note full">Fixo: juros uma única vez sobre o valor. Ao mês: juros × número de parcelas.</p>' +
-      '<div><label for="fr">Juros (%)</label><input id="fr" inputmode="decimal" maxlength="8" value="15"></div>' +
-      '<div><label for="fa">Acréscimo (R$)</label><input id="fa" inputmode="decimal" maxlength="14" placeholder="0,00" disabled></div>' +
+      '<div><label for="fr">Juros ao mês (%)</label><input id="fr" inputmode="decimal" maxlength="8" value="15"></div>' +
       '<div><label for="fz">Emprestado em</label><input id="fz" type="date" value="' + t + '"></div>' +
       '<div><label for="f1">1º vencimento</label><input id="f1" type="date" value="' + u.addM(t, 1) + '"></div></div><div class="field-err" id="nferr" role="alert"></div></div>' +
       '<section class="hero" aria-live="polite"><div class="k">Total a receber</div><span class="v" id="pt">R$ 0,00</span><div class="s" id="ps"></div></section><button class="btn big" type="button" data-a="addL">Registrar empréstimo</button></div>';
   }
-  function loanForm() { return { principal: num($('fv').value), rate: num($('fr').value), type: $('fm').value, surv: num($('fa').value), count: +$('fx').value || 1 }; }
+  /* Empréstimo novo: sempre 1x, juros ao mês e sem acréscimo (pedido do Hiago). Os antigos parcelados continuam funcionando. */
+  function loanForm() { return { principal: num($('fv').value), rate: num($('fr').value), type: 'monthly', surv: 0, count: 1 }; }
   function $(i) { return document.getElementById(i); }
   function loanPreview() {
-    var a = $('fa'); if (!a) return; var n = +$('fx').value || 1;
-    if (n < 2) { a.disabled = true; a.value = ''; a.placeholder = 'Só a partir de 2x'; } else if (a.disabled) { a.disabled = false; a.value = ''; a.placeholder = '0,00'; }
-    var f = loanForm(), c = Ln.calc(f), last = c.amounts[c.n - 1]; $('pt').textContent = brl(c.total);
-    $('ps').textContent = f.principal > 0 ? c.n + 'x de ' + brl(c.per) + (c.n > 1 && last !== c.per ? ' (última ' + brl(last) + ')' : '') + ' · juros ' + brl(c.interest) + (c.n >= 2 ? ' · acréscimo ' + brl(c.surcharge) : '') : 'Informe o valor emprestado para ver o cálculo';
+    if (!$('pt')) return; var f = loanForm(), c = Ln.calc(f); $('pt').textContent = brl(c.total);
+    $('ps').textContent = f.principal > 0 ? brl(f.principal) + ' + juros ao mês ' + brl(c.interest) : 'Informe o valor emprestado para ver o cálculo';
   }
   view.nfInput = function (e) {
     var t = e.target; if (!t.closest || !t.closest('#nf')) return;
@@ -256,7 +254,7 @@
     var name = $('fn').value.trim().replace(/\s+/g, ' '), f = loanForm(), c = Ln.calc(f), fz = $('fz').value, f1 = $('f1').value, er = $('nferr');
     var bad = function (m, id) { er.textContent = m; if (id) $(id).focus(); };
     if (!name) return bad('Informe o nome do cliente.', 'fn'); if (f.principal <= 0) return bad('Informe o valor emprestado.', 'fv'); if (f.principal > 1e9) return bad('Valor muito alto.', 'fv');
-    if (f.rate < 0 || f.rate > 1000 || f.surv < 0) return bad('Juros e acréscimo devem ser positivos (juros até 1000%).', 'fr');
+    if (f.rate < 0 || f.rate > 1000) return bad('Os juros devem ser positivos (até 1000%).', 'fr');
     if (!u.isoOk(fz) || !u.isoOk(f1)) return bad('Informe as datas.', 'fz'); if (f1 < fz) return bad('O 1º vencimento não pode ser antes da data do empréstimo.', 'f1');
     var l = { id: u.uid(), nome: name.slice(0, 60), tel: $('fp').value.replace(/[^\d+()\-\s]/g, '').trim().slice(0, 24), principal: f.principal, taxa: f.rate, tipo: f.type, acr: c.surcharge, n: c.n, inicio: fz, venc: f1, quit: false, hist: [], ren: 0,
       ins: c.amounts.map(function (a, i) { return { n: i + 1, due: u.addM(f1, i), amount: a, paidAt: null, fee: 0 }; }) };
@@ -273,7 +271,8 @@
   ACT.pn = function (b) { var l = find(S().loans, b.getAttribute('data-id')), x = l && Ln.next(l); if (x) payI(l.id, x.n); };
   ACT.rn = async function (b) {
     var l = find(S().loans, b.getAttribute('data-id')); if (!l || l.n !== 1 || l.ins[0].paidAt) return; var x = l.ins[0], j = r2(l.principal * l.taxa / 100), fee = feeSug(x.due);
-    var r = await ui.dialog({ title: 'Renovar empréstimo', msg: 'Recebe só os juros e o vencimento passa de ' + fd(x.due) + ' para ' + fd(u.addM(x.due, 1)) + '. O valor emprestado (' + brl(l.principal) + ') continua em aberto.', fields: [{ l: 'Juros recebidos (R$)', k: 'j', v: moneyStr(j), m: 'decimal', max: 14 }, { l: 'Multa por atraso (R$)', k: 'm', v: fee ? moneyStr(fee) : '0', m: 'decimal', max: 14 }], actions: [{ l: 'Registrar renovação', k: 'ok' }, { l: 'Cancelar', k: null, c: 'g' }], check: function (v) { return feeChk(v) || (num(v.j) + num(v.m) <= 0 ? 'Informe o valor recebido.' : ''); } });
+    var cp = 'Renovou: ' + l.nome + '\nValor renovado: ' + brl(l.principal) + '\nData da renovação: ' + fd(u.today());
+    var r = await ui.dialog({ title: 'Renovar empréstimo', corner: { l: 'Copiar', ic: 'copy', run: function () { copyTxt(cp, 'Copiado. É só colar na foto do grupo'); } }, msg: 'Recebe só os juros e o vencimento passa de ' + fd(x.due) + ' para ' + fd(u.addM(x.due, 1)) + '. O valor emprestado (' + brl(l.principal) + ') continua em aberto.', fields: [{ l: 'Juros recebidos (R$)', k: 'j', v: moneyStr(j), m: 'decimal', max: 14 }, { l: 'Multa por atraso (R$)', k: 'm', v: fee ? moneyStr(fee) : '0', m: 'decimal', max: 14 }], actions: [{ l: 'Registrar renovação', k: 'ok' }, { l: 'Cancelar', k: null, c: 'g' }], check: function (v) { return feeChk(v) || (num(v.j) + num(v.m) <= 0 ? 'Informe o valor recebido.' : ''); } });
     if (!r) return; var jv = Math.min(r2(num(r.v.j)), 1e9), mu = Math.min(r2(num(r.v.m)), 1e9);
     l.hist.push({ data: u.today(), tipo: 'juros', valor: r2(jv + mu), multa: mu, ref: x.due }); x.due = u.addM(x.due, 1); l.ren = (l.ren || 0) + 1; Ln.recomp(l); A.save(); ui.toast('Renovado. Novo vencimento ' + fd(x.due));
   };
