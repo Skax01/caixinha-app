@@ -26,9 +26,9 @@
   view.picker = picker;
   function pessoaRow(c, p, y, m) {
     var t = K.stOf(c, p, y, m), k = K.cnt(c, p, y, m), mv = K.mulOf(c, p, y, m), sb = plural(p.cotas, 'cota', 'cotas') + ' · ' + brl(p.cotas * c.valor);
-    if (t === 'mix') sb = [['p', 'paga', 'pagas'], ['pa', 'paga c/ atraso', 'pagas c/ atraso'], ['a', 'atrasada', 'atrasadas'], ['np', 'não paga', 'não pagas']].filter(function (x) { return k[x[0]]; }).map(function (x) { return k[x[0]] + ' ' + (k[x[0]] > 1 ? x[2] : x[1]); }).join(' · ');
+    if (t === 'mix') sb = 'Pagamento dividido: ' + [['p', 'paga', 'pagas'], ['pa', 'paga c/ atraso', 'pagas c/ atraso'], ['a', 'atrasada', 'atrasadas'], ['np', 'não paga', 'não pagas']].filter(function (x) { return k[x[0]]; }).map(function (x) { return k[x[0]] + ' ' + (k[x[0]] > 1 ? x[2] : x[1]); }).join(' · ');
     var lk = function (a, l) { return ' · <button class="lnk" type="button" data-a="' + a + '" data-id="' + esc(p.id) + '">' + l + '</button>'; };
-    return '<div class="pe"><div class="grow"><button class="nm" type="button" data-a="editp" data-id="' + esc(p.id) + '">' + esc(p.nome) + '</button><div class="sb">' + esc(sb) + (p.cotas > 1 ? lk('div', 'dividir') : '') + (k.pa > 0 ? lk('mul', mv > 0 ? 'multa ' + brl(mv) : '+ multa') : '') + '</div></div>' +
+    return '<div class="pe"><div class="grow"><button class="nm" type="button" data-a="editp" data-id="' + esc(p.id) + '">' + esc(p.nome) + '</button><div class="sb">' + esc(sb) + (p.cotas > 1 ? lk('div', 'dividir') : '') + (k.pa > 0 ? lk('mul', mv > 0 ? 'juros ' + brl(mv) : '+ juros') : '') + '</div></div>' +
       '<button class="pill ' + t + '" type="button" data-a="st" data-id="' + esc(p.id) + '" aria-label="' + esc(p.nome) + ': ' + SL[t] + '. Alterar status">' + (SI[t] ? ic(SI[t], 's') : '') + SL[t] + '</button></div>';
   }
   function filterList(c, y, m) {
@@ -43,7 +43,7 @@
     var s = S(), c = cx(), y = s.ano, m = s.mes, esp = K.cotas(c, y, m) * c.valor, rec = K.received(c, y, m), mul = K.mulTot(c, y, m), pend = K.pending(c, y, m).length, late = K.lateP(c, y, m).length;
     var months = MN.map(function (n, i) { var tem = K.lateP(c, y, i).length > 0; return '<button type="button" data-a="mes" data-i="' + i + '" aria-pressed="' + (i === m) + '" aria-label="' + n + (tem ? ', com atrasos' : '') + '">' + n.slice(0, 3) + (tem ? '<span class="late-dot"></span>' : '') + '</button>'; }).join('');
     var h = picker(c) + yearBar('ano-', 'ano+') + '<div class="months" role="group" aria-label="Mês">' + months + '</div>' +
-      '<section class="hero" aria-label="Resumo do mês"><div class="k">' + MN[m] + ' ' + y + ' · recebido</div><span class="v">' + brl(rec + mul) + '</span><div class="s">de ' + brl(esp) + ' esperados · ' + plural(K.cotas(c), 'cota', 'cotas') + ' de ' + brl(c.valor) + (mul ? ' · inclui ' + brl(mul) + ' de multa' : '') + '</div><div class="bar" role="img" aria-label="' + Math.round(esp ? Math.min(100, rec / esp * 100) : 0) + '% do esperado recebido"><i data-w="' + (esp ? Math.min(100, rec / esp * 100) : 0) + '"></i></div><button class="btn" type="button" data-a="rel">' + ic('file', 's') + 'Ver relatório</button></section>' +
+      '<section class="hero" aria-label="Resumo do mês"><div class="k">' + MN[m] + ' ' + y + ' · recebido</div><span class="v">' + brl(rec + mul) + '</span><div class="s">de ' + brl(esp) + ' esperados · ' + plural(K.cotas(c), 'cota', 'cotas') + ' de ' + brl(c.valor) + (mul ? ' · inclui ' + brl(mul) + ' de juros por atraso' : '') + '</div><div class="bar" role="img" aria-label="' + Math.round(esp ? Math.min(100, rec / esp * 100) : 0) + '% do esperado recebido"><i data-w="' + (esp ? Math.min(100, rec / esp * 100) : 0) + '"></i></div><button class="btn" type="button" data-a="rel">' + ic('file', 's') + 'Ver relatório</button></section>' +
       '<div class="stats"><div class="stat"><b>' + K.cotistas(c).length + '</b><span>membros</span></div><div class="stat w"><b>' + pend + '</b><span>faltam pagar</span></div><div class="stat d"><b>' + late + '</b><span>atrasados</span></div></div>';
     if (!K.cotistas(c).length) return h + '<div class="card empty"><div class="fd">Sua caixinha está vazia</div><p>Adicione os membros para marcar quem pagou em cada mês. Quem já está cadastrado só aparece aqui depois de ter pelo menos 1 cota (ajuste na aba Membros).</p><div class="row center"><button class="btn" type="button" data-a="addp">' + ic('plus', 's') + 'Adicionar membro</button><button class="btn g" type="button" data-a="cxedit">Editar caixinha</button></div></div>';
     return h + '<div class="card"><div class="row sp"><h2 class="h2 mb0">Pagamentos</h2><button class="btn ok sm" type="button" data-a="todos">Todos pagos</button></div><p class="note sm-top">Toque no status para alterar o pagamento.</p>' + filterList(c, y, m) + '</div>' +
@@ -68,12 +68,13 @@
   };
   ACT.cob = function () {
     var c = cx(), y = S().ano, m = S().mes, late = A.FL === 'atr', ps = late ? K.lateP(c, y, m) : K.pending(c, y, m);
-    var tx = 'Caixinha ' + c.nome + ' · ' + MN[m] + '/' + y + '\n' + (late ? 'Atrasados:' : 'Faltam pagar:') + '\n' + ps.map(function (p) { var q = K.cnt(c, p, y, m), n = late ? q.a : q.np + q.a; return '• ' + p.nome + ' – ' + plural(n, 'cota', 'cotas') + ' (' + brl(n * c.valor) + ')'; }).join('\n');
+    var tx = 'Caixinha ' + c.nome + ' · ' + MN[m] + '/' + y + '\n' + (late ? 'Atrasados:' : 'Faltam pagar:') + '\n' + ps.map(function (p) { var q = K.cnt(c, p, y, m), n = late ? q.a : q.np + q.a; var dn = K.divNota(c, p, y, m); return '• ' + p.nome + ' – ' + plural(n, 'cota', 'cotas') + ' (' + brl(n * c.valor) + ')' + (dn ? ', ' + dn : ''); }).join('\n');
     copyTxt(tx, 'Lista copiada. É só colar no WhatsApp');
   };
   function copyTxt(tx, ok) {
     (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(function () { ui.toast(ok); }, function () { ui.toast('Não foi possível copiar'); });
   }
+  var ajustaJuros = K.ajustaJuros;
   ACT.st = async function (b) {
     var c = cx(), p = find(c.pess, b.getAttribute('data-id')), y = S().ano, m = S().mes; if (!p) return;
     if (K.stOf(c, p, y, m) === 'mix') return ACT.div(b);
@@ -82,7 +83,8 @@
     if (p.cotas > 1) items.push({ l: 'Dividir entre as cotas…', k: 'div', c: 'g' });
     var r = await ui.menu(p.nome, MN[m] + ' · ' + plural(p.cotas, 'cota', 'cotas'), items); if (!r) return;
     if (r.act === 'div') return ACT.div(b);
-    var key = K.pk(p.id, y, m); if (r.act === 'np') delete c.pag[key]; else c.pag[key] = r.act; A.save();
+    var key = K.pk(p.id, y, m), pa0 = K.cnt(c, p, y, m).pa; if (r.act === 'np') delete c.pag[key]; else c.pag[key] = r.act;
+    ajustaJuros(c, key, pa0, K.cnt(c, p, y, m).pa); A.save();
   };
   ACT.div = async function (b) {
     var c = cx(), p = find(c.pess, b.getAttribute('data-id')), y = S().ano, m = S().mes; if (!p) return;
@@ -94,15 +96,15 @@
       check: function (v) { return u.sint(num(v.p), 0, 1e4, 0) + u.sint(num(v.pa), 0, 1e4, 0) + u.sint(num(v.a), 0, 1e4, 0) > p.cotas ? 'A soma passa de ' + p.cotas + ' cotas.' : ''; }
     });
     if (!r) return;
-    if (r.act === 'clr') { delete c.pag[key]; return A.save(); }
+    if (r.act === 'clr') { delete c.pag[key]; ajustaJuros(c, key, k.pa, 0); return A.save(); }
     var x = u.sint(num(r.v.p), 0, 1e4, 0), y2 = u.sint(num(r.v.pa), 0, 1e4, 0), z = u.sint(num(r.v.a), 0, 1e4, 0);
     if (!x && !y2 && !z) delete c.pag[key]; else if (x === p.cotas) c.pag[key] = 'p'; else if (y2 === p.cotas) c.pag[key] = 'pa'; else if (z === p.cotas) c.pag[key] = 'a'; else c.pag[key] = { p: x, pa: y2, a: z };
-    A.save();
+    ajustaJuros(c, key, k.pa, K.cnt(c, p, y, m).pa); A.save();
   };
   ACT.mul = async function (b) {
     var c = cx(), p = find(c.pess, b.getAttribute('data-id')), y = S().ano, m = S().mes; if (!p) return;
-    var k = K.cnt(c, p, y, m), key = K.pk(p.id, y, m), cur = c.mul[key] || (S().multaRs > 0 ? r2(S().multaRs * k.pa) : 0);
-    var r = await ui.dialog({ title: 'Multa · ' + p.nome, msg: 'Valor total cobrado pelo atraso em ' + MN[m] + '. Deixe 0 para não cobrar.', fields: [{ l: 'Multa (R$)', k: 'v', v: moneyStr(cur), m: 'decimal', max: 14 }], actions: [{ l: 'Salvar', k: 'ok' }, { l: 'Cancelar', k: null, c: 'g' }] });
+    var k = K.cnt(c, p, y, m), key = K.pk(p.id, y, m), cur = c.mul[key] || K.jurosAtr(c, k.pa);
+    var r = await ui.dialog({ title: 'Juros por atraso · ' + p.nome, msg: 'Juros cobrados pelo atraso em ' + MN[m] + '. O app sugere ' + K.JUROS_ATRASO + '% do valor das cotas pagas com atraso. Deixe 0 para não cobrar.', fields: [{ l: 'Juros (R$)', k: 'v', v: moneyStr(cur), m: 'decimal', max: 14 }], actions: [{ l: 'Salvar', k: 'ok' }, { l: 'Cancelar', k: null, c: 'g' }] });
     if (!r) return; var v = r2(num(r.v.v)); if (v > 0) c.mul[key] = Math.min(v, 1e9); else delete c.mul[key]; A.save();
   };
   var pessChk = function (v) { return !v.n ? 'Informe o nome.' : (u.sint(num(v.c), 0, 9999, 0) < 1 ? 'A quantidade de cotas deve ser pelo menos 1.' : u.sint(num(v.c), 0, 9999, 0) > 1000 ? 'No máximo 1000 cotas.' : ''); };
@@ -155,7 +157,7 @@
   function balHtml(b, p) {
     var r = function (l, v, cl) { return '<div class="' + p + '-r ' + (cl || '') + '"><span>' + l + '</span><b>' + brl(v) + '</b></div>'; };
     return '<section class="' + p + '"><div class="' + p + '-h">Balanço de ' + b.ano + '</div><div class="' + p + '-cols">' +
-      '<div class="' + p + '-c"><div class="' + p + '-t">Caixinha · ' + esc(b.nome) + '</div>' + r('Pagas em dia', b.cx.emDia) + r('Pagas com atraso', b.cx.comAtraso) + r('Multas', b.cx.multas) + r('Total recebido', b.cx.total, 'sum') + r('Atrasado (a receber)', b.cx.atrasado, 'red') + r('Não pago (a receber)', b.cx.naoPago, 'red') + '</div>' +
+      '<div class="' + p + '-c"><div class="' + p + '-t">Caixinha · ' + esc(b.nome) + '</div>' + r('Pagas em dia', b.cx.emDia) + r('Pagas com atraso', b.cx.comAtraso) + r('Juros por atraso', b.cx.multas) + r('Total recebido', b.cx.total, 'sum') + r('Atrasado (a receber)', b.cx.atrasado, 'red') + r('Não pago (a receber)', b.cx.naoPago, 'red') + '</div>' +
       '<div class="' + p + '-c"><div class="' + p + '-t">Empréstimos</div>' + r('Emprestado em aberto', b.loans.naRua) + r('A receber (restante)', b.loans.aReceber) + r('Recebido em ' + b.ano, b.loans.recebido, 'sum') + r('Multas recebidas', b.loans.multas) + r('Em atraso (' + b.loans.atrasados + ')', b.loans.valorAtrasado, 'red') + '</div></div>' +
       '<div class="' + p + '-tot"><div><span>Total recebido em ' + b.ano + '</span><small>caixinha + empréstimos</small></div><b>' + brl(b.geral) + '</b></div></section>';
   }
@@ -165,7 +167,7 @@
       now = new Date().toLocaleString('pt-BR', { dateStyle: 'long', timeStyle: 'short' });
     return '<header class="rp-head"><img src="icons/icon-192.png" alt="" width="54" height="54"><div><div class="rp-brand">Caixinha e Empréstimos</div><h1>Relatório da caixinha</h1></div><div class="rp-who"><b>' + esc(c.nome) + '</b><span>Cota de ' + brl(c.valor) + '</span></div></header>' +
       '<p class="rp-sub">' + esc(CX.rep.title(s, R).replace(/ · [^·]*$/, '')) + '</p>' +
-      '<section class="rp-kpis">' + kp('Total recebido', t[3], 'main') + kp('Pagas em dia', t[0], '') + kp('Pagas c/ atraso', t[1], '') + kp('Multas', t[2], 'gold') + kp('Atrasado', t[4], 'red') + kp('Não pago', t[5], 'red') + '</section>' +
+      '<section class="rp-kpis">' + kp('Total recebido', t[3], 'main') + kp('Pagas em dia', t[0], '') + kp('Pagas c/ atraso', t[1], '') + kp('Juros por atraso', t[2], 'gold') + kp('Atrasado', t[4], 'red') + kp('Não pago', t[5], 'red') + '</section>' +
       rtable(d, mode, true) +
       (R.bal === '1' ? balHtml(CX.rep.balance(s), 'rp-bal') : '') +
       '<p class="rp-note"><b>Como ler:</b> multas entram no total recebido. Atrasado e não pago são valores ainda a receber.</p>' +
@@ -207,8 +209,8 @@
   /* =================== EMPRÉSTIMOS =================== */
   function loanCard(l) {
     var x = Ln.next(l), pd = l.ins.filter(function (i) { return i.paidAt; }).length, a = Ln.insSum(l, true), b = Ln.insSum(l, false), pct = a + b ? a / (a + b) * 100 : 0;
-    var h = '<div class="card"><div class="row sp"><div class="grow"><b class="wrap-any">' + esc(l.nome) + '</b><div class="note">' + brl(l.principal) + ' · ' + cmaTxt(l.taxa) + '% ' + (l.tipo === 'monthly' ? 'ao mês' : 'fixo') + (l.n > 1 ? ' · ' + l.n + 'x' : '') + (l.acr ? ' · acréscimo ' + brl(l.acr) : '') + '</div><div class="note">Solicitado em ' + fd(l.inicio) + '</div></div>' + tagLoan(l) + '</div>';
-    if (!l.quit) h += '<div class="row sp mt"><div><div class="note">' + (l.n > 1 ? 'Parcela ' + x.n + '/' + l.n : 'Total a receber') + '</div><b class="amt">' + brl(x.amount) + '</b></div><div class="tr"><div class="note ' + (Ln.isLate(l) ? 'late' : '') + '">' + Ln.dueTxt(x.due) + '</div><b class="' + (Ln.isLate(l) ? 'late' : '') + '">' + fd(x.due) + '</b></div></div>' +
+    var h = '<div class="card"><div class="row sp"><div class="grow"><b class="wrap-any">' + esc(l.nome) + '</b><div class="note">' + brl(l.principal) + ' · ' + cmaTxt(l.taxa) + '% ' + (l.tipo === 'monthly' ? 'ao mês' : 'fixo') + (l.n > 1 ? ' · ' + l.n + 'x' : '') + (l.acr ? ' · acréscimo ' + brl(l.acr) : '') + '</div>' + (l.quit ? '<div class="note">Solicitado em ' + fd(l.inicio) + '</div>' : '') + '</div>' + tagLoan(l) + '</div>';
+    if (!l.quit) h += '<div class="row sp mt"><div><div class="note">' + (l.n > 1 ? 'Parcela ' + x.n + '/' + l.n : 'Total a receber') + '</div><b class="amt">' + brl(x.amount) + '</b></div><div class="tr"><div class="note">Solicitado em ' + fd(l.inicio) + '</div><div class="note ' + (Ln.isLate(l) ? 'late' : '') + '">' + Ln.dueTxt(x.due) + '</div><b class="' + (Ln.isLate(l) ? 'late' : '') + '">' + fd(x.due) + '</b></div></div>' +
       (l.n > 1 ? '<div class="bar" role="img" aria-label="' + pd + ' de ' + l.n + ' parcelas recebidas"><i data-w="' + pct + '"></i></div><p class="note sm-top">' + pd + ' de ' + l.n + ' parcelas recebidas · faltam ' + brl(b) + '</p>' : '') +
       '<div class="row sm-top"><button class="btn" type="button" data-a="pn" data-id="' + esc(l.id) + '">' + (l.n > 1 ? 'Receber parcela' : 'Receber total') + '</button>' + (l.n === 1 ? '<button class="btn g" type="button" data-a="rn" data-id="' + esc(l.id) + '">Renovar</button>' : '<button class="btn ok" type="button" data-a="qn" data-id="' + esc(l.id) + '">Quitar</button>') + '</div>';
     return h + '<p class="note sm-top">' + (l.hist.length ? 'Recebido: ' + brl(Ln.lrec(l)) : 'Nenhum pagamento ainda') + (l.ren ? ' · ' + plural(l.ren, 'renovação', 'renovações') : '') + '</p><div class="row sm-top">' + (l.quit ? '' : '<button class="btn g sm" type="button" data-a="wl" data-id="' + esc(l.id) + '">' + ic('msg', 's') + 'Cobrar</button>') + '<button class="btn g sm" type="button" data-a="dn" data-id="' + esc(l.id) + '">Detalhes</button></div></div>';
@@ -297,7 +299,11 @@
           var st = x.paidAt ? '<span class="tag">Pago ' + fd(x.paidAt) + (x.fee ? ' · multa ' + brl(x.fee) : '') + '</span>' : x.due < u.today() ? '<span class="tag lt">Atrasada</span>' : '<span class="tag mu">Aberta</span>';
           return '<div class="pe"><div class="grow"><div class="nm">' + (l.n > 1 ? x.n + '/' + l.n + ' · ' : '') + fd(x.due) + '</div><div class="sb">' + brl(x.amount) + ' ' + st + '</div></div><button class="btn g sm" type="button" data-p="' + (x.paidAt ? 'u' : 'p') + x.n + '" data-f="i' + x.n + '">' + (x.paidAt ? 'Desfazer' : 'Receber') + '</button></div>';
         }).join(''), lh = l.hist[l.hist.length - 1];
-        return '<p class="msg"><b>' + esc(l.nome) + '</b><br>' + brl(l.principal) + ' · juros ' + cmaTxt(l.taxa) + '% ' + (l.tipo === 'monthly' ? 'ao mês' : 'fixo') + ' · ' + (l.n === 1 ? '1x (único)' : l.n + 'x') + (l.acr ? ' · acréscimo ' + brl(l.acr) : '') + '<br>Emprestado em ' + fd(l.inicio) + (l.ren ? ' · ' + plural(l.ren, 'renovação', 'renovações') : '') + (l.tel ? '<br>WhatsApp ' + esc(l.tel) : '') + '</p>' + rows +
+        var rens = l.hist.filter(function (h) { return h.tipo === 'juros'; }), nr = Math.max(l.ren || 0, rens.length);
+        var renH = '<div class="sec mb0">Renovações (' + nr + ')</div>' + (rens.length ? rens.map(function (h, i) {
+          return '<div class="pe"><div class="grow"><div class="nm">' + (i + 1) + 'ª renovação · ' + fd(h.data) + '</div><div class="sb">Recebido ' + brl(h.valor) + (h.multa ? ' (multa ' + brl(h.multa) + ')' : '') + (h.ref ? ' · vencimento ' + fd(h.ref) + ' → ' + fd(u.addM(h.ref, 1)) : '') + '</div></div></div>';
+        }).join('') : '<p class="note">' + (nr ? 'O detalhe das renovações antigas não foi guardado.' : 'Nenhuma renovação ainda.') + '</p>');
+        return '<p class="msg"><b>' + esc(l.nome) + '</b><br>' + brl(l.principal) + ' · juros ' + cmaTxt(l.taxa) + '% ' + (l.tipo === 'monthly' ? 'ao mês' : 'fixo') + ' · ' + (l.n === 1 ? '1x (único)' : l.n + 'x') + (l.acr ? ' · acréscimo ' + brl(l.acr) : '') + '<br>Emprestado em ' + fd(l.inicio) + (l.ren ? ' · ' + plural(l.ren, 'renovação', 'renovações') : '') + (l.tel ? '<br>WhatsApp ' + esc(l.tel) : '') + '</p>' + rows + (l.n === 1 || nr ? renH : '') +
           '<div class="acts">' + (lh && lh.tipo === 'juros' ? '<button class="btn g" type="button" data-p="rr">Desfazer última renovação</button>' : '') + '<button class="btn g" type="button" data-p="ed">Editar nome e WhatsApp</button><button class="btn d" type="button" data-p="del">Excluir empréstimo</button><button class="btn t" type="button" data-p="x">Fechar</button></div>';
       },
       onAct: function (k, b2, api) {
@@ -341,7 +347,7 @@
     H.forEach(function (g) {
       var tg = g.ph === 'atr' ? '<span class="tag lt">' + ic('alert', 's') + 'Atrasada</span>' : g.ph === 'hoje' ? '<span class="tag wn">Vence hoje</span>' : '<span class="tag">Vence em ' + plural(g.d, 'dia', 'dias') + '</span>';
       h += '<div class="card"><div class="row sp"><div class="grow"><b class="wrap-any">' + esc(g.c.nome) + '</b><div class="note">Cota de ' + MN[g.m] + ' · vence dia ' + (+g.due.slice(8)) + '</div></div>' + tg + '</div><button class="btn big sm-top" type="button" data-a="wg" data-c="' + esc(g.c.id) + '" data-ym="' + g.ym + '">' + ic('msg', 's') + (g.ph === 'atr' ? 'Cobrar o grupo no WhatsApp' : g.ph === 'hoje' ? 'Avisar o grupo: hoje é o dia' : 'Lembrar o grupo no WhatsApp') + '</button><p class="note sm-top">' + plural(g.pend.length, 'membro pendente', 'membros pendentes') + '. Use o botão ao lado do nome para falar só com ele.</p>' +
-        g.pend.map(function (e) { return '<div class="pe"><div class="grow"><div class="nm">' + esc(e.p.nome) + '</div><div class="sb">' + plural(e.n, 'cota', 'cotas') + ' · ' + brl(e.n * g.c.valor) + (e.p.tel ? '' : ' · sem WhatsApp salvo') + '</div></div><button class="btn g sm" type="button" data-a="wp" data-c="' + esc(g.c.id) + '" data-ym="' + g.ym + '" data-p="' + esc(e.p.id) + '">' + (g.ph === 'atr' ? 'Cobrar' : 'Avisar') + '</button></div>'; }).join('') + '</div>';
+        g.pend.map(function (e) { return '<div class="pe"><div class="grow"><div class="nm">' + esc(e.p.nome) + '</div><div class="sb">' + plural(e.n, 'cota', 'cotas') + ' · ' + brl(e.n * g.c.valor) + (e.pago ? ' · já pagou ' + e.pago + ' de ' + (e.pago + e.n) : '') + (e.p.tel ? '' : ' · sem WhatsApp salvo') + '</div></div><button class="btn g sm" type="button" data-a="wp" data-c="' + esc(g.c.id) + '" data-ym="' + g.ym + '" data-p="' + esc(e.p.id) + '">' + (g.ph === 'atr' ? 'Cobrar' : 'Avisar') + '</button></div>'; }).join('') + '</div>';
     });
     if (LS.length) h += '<div class="card"><h2 class="h2">Empréstimos</h2>' + LS.map(function (l) { var x = Ln.next(l); return '<div class="pe"><div class="grow"><div class="nm">' + esc(l.nome) + '</div><div class="sb ' + (Ln.isLate(l) ? 'late' : '') + '">' + Ln.dueTxt(l.venc) + ' · ' + (l.n > 1 ? 'parcela ' + x.n + '/' + l.n + ' ' : 'total ') + brl(x.amount) + '</div></div><button class="btn g sm" type="button" data-a="wl" data-id="' + esc(l.id) + '">' + ic('msg', 's') + 'Cobrar</button></div>'; }).join('') + '</div>';
     return h;
@@ -386,7 +392,7 @@
       '<div class="card"><h2>Backup</h2>' + (A.backupStale() ? '<div class="alert wn">' + ic('alert') + '<span><b>Faz mais de 10 dias sem backup.</b> Exporte um arquivo ou conecte o Google Drive.</span></div>' : '') + '<p class="lead">Tudo é salvo neste aparelho a cada toque. Exporte um arquivo de segurança de vez em quando. O arquivo normal contém os dados reais em texto aberto: guarde em lugar seguro ou use a opção com senha.</p><div class="row"><button class="btn" type="button" data-a="exp">' + ic('down2', 's') + 'Exportar backup</button><button class="btn g" type="button" data-a="expenc">' + ic('lock', 's') + 'Exportar com senha</button><button class="btn g" type="button" data-a="imp">' + ic('up2', 's') + 'Importar backup</button></div></div>' + (view.rfEntry ? view.rfEntry() : '');
   };
   ACT.multa = async function () {
-    var r = await ui.dialog({ title: 'Multa padrão por atraso', msg: 'Valor em reais sugerido quando o pagamento vem depois do vencimento (nas cotas, vale por cota). Use 0 para não sugerir.', fields: [{ l: 'Multa (R$)', k: 'v', v: moneyStr(S().multaRs), m: 'decimal', max: 12 }], actions: [{ l: 'Salvar', k: 'ok' }, { l: 'Cancelar', k: null, c: 'g' }], check: function (v) { return num(v.v) < 0 ? 'O valor não pode ser negativo.' : ''; } });
+    var r = await ui.dialog({ title: 'Multa padrão por atraso', msg: 'Valor em reais sugerido quando um empréstimo é pago depois do vencimento. Nas cotas pagas com atraso, o app usa 30% de juros. Use 0 para não sugerir.', fields: [{ l: 'Multa (R$)', k: 'v', v: moneyStr(S().multaRs), m: 'decimal', max: 12 }], actions: [{ l: 'Salvar', k: 'ok' }, { l: 'Cancelar', k: null, c: 'g' }], check: function (v) { return num(v.v) < 0 ? 'O valor não pode ser negativo.' : ''; } });
     if (r) { S().multaRs = Math.min(1e9, Math.max(0, r2(num(r.v.v)))); A.save(); }
   };
   ACT.tpl = function (b) {

@@ -242,4 +242,41 @@ t('desde: meses anteriores à entrada não contam cota nem pendência', () => {
   assert.strictEqual(CX.sanitize({ cxs: [{ id: 'c', nome: 'X', valor: 1, pess: [{ id: 'p', nome: 'A', desde: '<x>' }] }], loans: [] }).cxs[0].pess[0].desde, '');
 });
 
+t('juros por atraso: 30% do valor das cotas pagas com atraso', () => {
+  const c = CX.sanitize({ cxs: [{ id: 'c1', nome: 'X', valor: 100, pess: [] }], loans: [] }).cxs[0];
+  assert.strictEqual(CX.cx.JUROS_ATRASO, 30);
+  assert.strictEqual(CX.cx.jurosAtr(c, 1), 30);
+  assert.strictEqual(CX.cx.jurosAtr(c, 3), 90);
+  assert.strictEqual(CX.cx.jurosAtr({ valor: 33.33 }, 1), 10);
+});
+
+t('dividir: 2 cotas pagas em dia e 1 paga depois com atraso leva 30% só sobre ela', () => {
+  const S = CX.sanitize({ cxs: [{ id: 'c1', nome: 'X', valor: 100, venc: 10, pess: [{ id: 'p1', nome: 'A', cotas: 3 }] }], loans: [] });
+  const c = S.cxs[0], p = c.pess[0], key = CX.cx.pk(p.id, 2026, 10), K = CX.cx;
+  // 1) paga 2 cotas em dia; depois do dia 10 a terceira vira atrasada sozinha
+  let antes = K.cnt(c, p, 2026, 10).pa; c.pag[key] = { p: 2, pa: 0, a: 0 }; K.ajustaJuros(c, key, antes, K.cnt(c, p, 2026, 10).pa);
+  assert.deepStrictEqual(K.cnt(c, p, 2026, 10), { np: 0, p: 2, pa: 0, a: 1 });
+  assert.strictEqual(K.received(c, 2026, 10), 200); assert.strictEqual(K.mulOf(c, p, 2026, 10), 0);
+  // 2) a cota que faltava é paga com atraso
+  antes = K.cnt(c, p, 2026, 10).pa; c.pag[key] = { p: 2, pa: 1, a: 0 }; K.ajustaJuros(c, key, antes, K.cnt(c, p, 2026, 10).pa);
+  assert.deepStrictEqual(K.cnt(c, p, 2026, 10), { np: 0, p: 2, pa: 1, a: 0 });
+  assert.strictEqual(K.mulOf(c, p, 2026, 10), 30);
+  assert.strictEqual(K.received(c, 2026, 10) + K.mulTot(c, 2026, 10), 330);
+  // 3) se desfizer (volta a 2 pagas), os juros saem
+  antes = K.cnt(c, p, 2026, 10).pa; c.pag[key] = { p: 2, pa: 0, a: 0 }; K.ajustaJuros(c, key, antes, 0);
+  assert.strictEqual(c.mul[key], undefined);
+  // 4) valor editado à mão não é trocado
+  c.mul[key] = 25; K.ajustaJuros(c, key, 1, 2); assert.strictEqual(c.mul[key], 25);
+});
+
+t('dividir: observação de quantas cotas já foram pagas', () => {
+  const S = CX.sanitize({ cxs: [{ id: 'c1', nome: 'X', valor: 100, venc: 10, pess: [{ id: 'p1', nome: 'A', cotas: 3 }] }], loans: [] });
+  const c = S.cxs[0], p = c.pess[0], key = CX.cx.pk(p.id, 2026, 10);
+  assert.strictEqual(CX.cx.divNota(c, p, 2026, 10), '');
+  c.pag[key] = { p: 2, pa: 0, a: 0 };
+  assert.strictEqual(CX.cx.divNota(c, p, 2026, 10), 'já pagou 2 de 3');
+  c.pag[key] = { p: 2, pa: 1, a: 0 };
+  assert.strictEqual(CX.cx.divNota(c, p, 2026, 10), '');   // pagou tudo: não há o que lembrar
+});
+
 console.log('\n' + n + ' testes passaram');

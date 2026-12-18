@@ -248,6 +248,17 @@
   function cotas(c, y, m) { return sum(c.pess.map(function (p) { return y == null || ativo(p, y, m) ? p.cotas : 0; })); }
   function received(c, y, m) { return r2(sum(c.pess.map(function (p) { var k = cnt(c, p, y, m); return (k.p + k.pa) * c.valor; }))); }
   function mulOf(c, p, y, m) { var v = c.mul[pk(p.id, y, m)]; return v > 0 && cnt(c, p, y, m).pa > 0 ? v : 0; }
+  /* juros por atraso das cotas: 30% do valor de cada cota paga com atraso */
+  var JUROS_ATRASO = 30;
+  function jurosAtr(c, n) { return r2(c.valor * n * JUROS_ATRASO / 100); }
+  /* ao mudar quantas cotas ficaram pagas com atraso, os juros de 30% acompanham, a não ser que o valor tenha sido editado à mão */
+  function ajustaJuros(c, key, antes, depois) {
+    var cur = c.mul[key];
+    if (cur && cur !== jurosAtr(c, antes)) return;
+    if (depois > 0) c.mul[key] = jurosAtr(c, depois); else delete c.mul[key];
+  }
+  /* observação de pagamento dividido: quantas cotas a pessoa já pagou no mês, quando ainda falta alguma */
+  function divNota(c, p, y, m) { var q = cnt(c, p, y, m), pg = q.p + q.pa, f = q.np + q.a; return pg && f ? 'já pagou ' + pg + ' de ' + (pg + f) : ''; }
   function mulTot(c, y, m) { return r2(sum(c.pess.map(function (p) { return mulOf(c, p, y, m); }))); }
   function pending(c, y, m) { return c.pess.filter(function (p) { var k = cnt(c, p, y, m); return k.np + k.a > 0; }); }
   function lateP(c, y, m) { return c.pess.filter(function (p) { return cnt(c, p, y, m).a > 0; }); }
@@ -288,7 +299,7 @@
         if (back > 0 && !Object.keys(c.pag).some(function (k) { return k.slice(-7) === ym; })) continue;
         var due = dueIso(y, mm, c.venc), d = daysTo(due), ph = d < 0 ? 'atr' : d === 0 ? 'hoje' : d <= c.aviso ? 'lem' : null;
         if (!ph) continue;
-        var pend = c.pess.map(function (p) { var q = cnt(c, p, y, mm); return { p: p, n: q.np + q.a }; }).filter(function (x) { return x.n > 0; });
+        var pend = c.pess.map(function (p) { var q = cnt(c, p, y, mm); return { p: p, n: q.np + q.a, pago: q.p + q.pa }; }).filter(function (x) { return x.n > 0; });
         if (pend.length) out.push({ c: c, ph: ph, d: d, due: due, m: mm, y: y, ym: ym, pend: pend });
       }
     });
@@ -312,7 +323,7 @@
   function msgVars(s, e) {
     return { nome: e ? e.p.nome.split(' ')[0] : 'pessoal', caixinha: s.c.nome, mes: MN[s.m].toLowerCase(), dia: String(+s.due.slice(8)), valor: brl(s.c.valor),
       cotas: e ? e.n : '', total: brl(e ? e.n * s.c.valor : s.c.valor),
-      lista: s.pend.map(function (x) { return '• ' + x.p.nome + ' – ' + x.n + (x.n === 1 ? ' cota' : ' cotas') + ' (' + brl(x.n * s.c.valor) + ')'; }).join('\n') };
+      lista: s.pend.map(function (x) { return '• ' + x.p.nome + ' – ' + x.n + (x.n === 1 ? ' cota' : ' cotas') + ' (' + brl(x.n * s.c.valor) + ')' + (x.pago ? ', já pagou ' + x.pago + ' de ' + (x.pago + x.n) : ''); }).join('\n') };
   }
   function waUrl(tel, txt) {
     var d = String(tel || '').replace(/\D/g, ''); if (d && d.length <= 11) d = '55' + d;
@@ -320,7 +331,7 @@
   }
 
   /* ---------- relatório ---------- */
-  var RC = ['Pagas em dia', 'Pagas c/ atraso', 'Multas', 'Total recebido', 'Atrasado', 'Não pago'];
+  var RC = ['Pagas em dia', 'Pagas c/ atraso', 'Juros por atraso', 'Total recebido', 'Atrasado', 'Não pago'];
   function rlin(c, p, y, m) {
     var k = cnt(c, p, y, m), v = c.valor, t = clock(), fut = y > t.getFullYear() || (y === t.getFullYear() && m > t.getMonth());
     return [k.p * v, k.pa * v, mulOf(c, p, y, m), 0, k.a * v, fut ? 0 : k.np * v];
@@ -380,7 +391,7 @@
     if (withBal) {
       var b = balance(S), kv = function (l, v, bold) { return row(T(bold ? 'bl' : 'bk', l) + N(bold ? 'bvb' : 'bv', v), 20); };
       rows.push(blank, row(T('sec', 'Balanço de ' + b.ano + ' · caixinha e empréstimos', span), 28),
-        row(T('subsec', 'Caixinha · ' + b.nome, span), 22), kv('Pagas em dia', b.cx.emDia), kv('Pagas com atraso', b.cx.comAtraso), kv('Multas', b.cx.multas), kv('Total recebido na caixinha', b.cx.total, 1), kv('Atrasado (a receber)', b.cx.atrasado), kv('Não pago (a receber)', b.cx.naoPago),
+        row(T('subsec', 'Caixinha · ' + b.nome, span), 22), kv('Pagas em dia', b.cx.emDia), kv('Pagas com atraso', b.cx.comAtraso), kv('Juros por atraso', b.cx.multas), kv('Total recebido na caixinha', b.cx.total, 1), kv('Atrasado (a receber)', b.cx.atrasado), kv('Não pago (a receber)', b.cx.naoPago),
         row(T('subsec', 'Empréstimos', span), 22), kv('Emprestado em aberto (na rua)', b.loans.naRua), kv('A receber (parcelas restantes)', b.loans.aReceber), kv('Recebido em ' + b.ano, b.loans.recebido, 1), kv('Multas recebidas', b.loans.multas),
         kv('Em atraso (' + b.loans.atrasados + ')', b.loans.valorAtrasado), row(T('subsec', 'Resultado', span), 22), kv('Total recebido em ' + b.ano + ' (caixinha + empréstimos)', b.geral, 1));
     }
@@ -444,7 +455,7 @@
 
   CX.u = { MN: MN, p2: p2, r2: r2, esc: esc, brl: brl, comma: comma, today: today, isoOk: isoOk, fd: fd, addM: addM, dueIso: dueIso, daysTo: daysTo, num: num, uid: uid, sum: sum, sint: sint };
   CX.sanitize = sanitize; CX.blank = blank; CX.parseBackup = parseBackup; CX.backupText = backupText; CX.curCx = curCx;
-  CX.cx = { cotistas: cotistas, pk: pk, cnt: cnt, stOf: stOf, cotas: cotas, ativo: ativo, received: received, mulOf: mulOf, mulTot: mulTot, pending: pending, lateP: lateP, autoLate: autoLate };
+  CX.cx = { cotistas: cotistas, pk: pk, cnt: cnt, stOf: stOf, cotas: cotas, ativo: ativo, received: received, mulOf: mulOf, mulTot: mulTot, pending: pending, lateP: lateP, autoLate: autoLate, jurosAtr: jurosAtr, ajustaJuros: ajustaJuros, divNota: divNota, JUROS_ATRASO: JUROS_ATRASO };
   CX.loan = { calc: calcL, next: nextI, insSum: insSum, recomp: recomp, outP: outP, lrec: lrec, isLate: isLate, dues: dues, amtOn: amtOn, dueTxt: dueTxt, watch: loansToWatch };
   CX.rifa = { hkey: hkey, nums: rNums, sold: rSold, free: rFree, locked: rLocked, randInt: function (n, rng) { return rRand(n, rng).v; }, draw: rDraw, poolText: rPoolText, stats: rStats, byHolder: rByHolder, byResp: rByResp };
   CX.hoje = hoje;

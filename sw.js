@@ -4,7 +4,7 @@
    - Ícones e fontes: usa a cópia guardada.
    - Só respostas do próprio site entram no cache; Google Drive e login nunca passam por aqui.
    Os dados dos empréstimos e cotistas NÃO ficam neste cache. */
-const V = "caixinha-v26";
+const V = "caixinha-v27";
 const ARQUIVOS = [
   "./", "index.html", "manifest.webmanifest", "css/main.css",
   "js/theme.js", "js/config.js", "js/core.js", "js/vault.js", "js/ui.js", "js/drive.js", "js/views.js", "js/membros.js", "js/rifa.js", "js/app.js",
