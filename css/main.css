@@ -594,3 +594,8 @@ html{scroll-padding-bottom:104px}
 .sheet-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
 .sheet-hd h3{margin-bottom:0;min-width:0}
 .sheet-hd .btn{flex:0 0 auto}
+/* importar cotistas */
+.imp-file{width:100%;margin-top:4px;position:relative}
+.imp-file:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.imp-h{font:650 15px Inter,sans-serif;margin:16px 0 2px;color:var(--tx)}
+.imp-lst .pe{padding:8px 0}.imp-lst .pe .nm{font-size:15px;min-height:0}
