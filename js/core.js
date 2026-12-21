@@ -449,6 +449,227 @@
     r.vend.forEach(function (v) { var k = v.resp || v.pid || 'e:' + String(v.nm).toLowerCase(); if (!m[k]) { m[k] = { key: k, resp: v.resp || v.pid || null, items: [] }; out.push(m[k]); } m[k].items.push(v); });
     return out;
   }
+  /* ---------- importação de cotistas (lista colada, CSV, planilha) ----------
+     Tudo aqui é puro: recebe texto/bytes e devolve { itens, erros }. Quem grava no estado é a aba Membros.
+     Formatos aceitos numa linha: "10 – ANA SOUZA", "ANA SOUZA – 10", "Nome; cotas; WhatsApp" e só "Nome".
+     Em CSV/planilha: colunas Nome, Cotas, WhatsApp (com ou sem cabeçalho) ou uma coluna só, com a linha inteira. */
+  var IMP_MAX = 2000;
+  var SEP = '[-–—:.)=|]';
+  var RE_INI = new RegExp('^(\\d{1,5}(?:[.,]\\d+)?)\\s*(?:cotas?\\b|cts?\\b)?\\s*(?:' + SEP + '+\\s*|\\s+)(.+)$', 'i');
+  var RE_FIM = new RegExp('^(.+?)\\s*(?:' + SEP + '+|\\(|\\s)\\s*(\\d{1,5}(?:[.,]\\d+)?)\\s*(?:cotas?|cts?)?\\)?$', 'i');
+  function ikey(s) { return sstr(s, 60).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  function nomeProprio(s) {
+    var pq = { da: 1, de: 1, di: 1, do: 1, du: 1, das: 1, dos: 1, e: 1 };
+    return String(s).toLowerCase().split(' ').map(function (w, i) { return i && pq[w] ? w : w.replace(/(^|[-'])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); }); }).join(' ');
+  }
+  function limpaNome(s) { return sstr(String(s).replace(/^[\s•*·▪►✓✔️]+/u, '').replace(/^[-–—]+\s*/, '').replace(/\s*[-–—:;,]+$/, ''), 200); }
+  function ehTel(s) { var d = String(s).replace(/\D/g, ''); return d.length >= 8 && d.length <= 15 && /^[\d+()\-\s.]+$/.test(String(s).trim()); }
+  function ehNum(s) { return /^\d{1,5}([.,]\d+)?$/.test(String(s).trim()); }
+  function temLetra(s) { return /\p{L}/u.test(s); }
+  /* número de cotas: inteiro de 0 a 1000 */
+  function cotaDe(s) {
+    var t = String(s).trim().replace(/\s*cotas?$/i, '');
+    if (!/^\d{1,5}([.,]\d+)?$/.test(t)) return { erro: 'Cotas "' + sstr(s, 12) + '" não é um número.' };
+    var v = +t.replace(',', '.');
+    if (v !== Math.floor(v)) return { erro: 'Cotas precisam ser número inteiro (veio ' + t + ').' };
+    if (v > 1000) return { erro: 'Mais de 1000 cotas (veio ' + v + ').' };
+    return { v: v };
+  }
+  function item(nome, cotas, tel, def, extra) {
+    nome = limpaNome(nome);
+    if (!nome || !temLetra(nome)) return { erro: 'Não achei o nome.' };
+    if (nome.length > 60) return { erro: 'Nome com mais de 60 letras.' };
+    var o = { nome: nome, cotas: def, tel: stel(tel), apelido: extra && extra.apelido ? sstr(extra.apelido, 30) : '', semCota: true };
+    if (cotas != null && String(cotas).trim() !== '') { var c = cotaDe(cotas); if (c.erro) return c; o.cotas = c.v; o.semCota = false; }
+    return o;
+  }
+  /* uma linha de texto solta */
+  function impLinha(txt, def) {
+    var s = sstr(txt, 400); if (!s) return null;
+    if (/[;\t]/.test(txt)) return impCelulas(String(txt).split(/[;\t]/), def, null);
+    s = s.replace(/^[\s•*·▪►✓✔️]+/u, '');
+    var m = s.match(RE_INI); if (m && temLetra(m[2])) return item(m[2], m[1], '', def);
+    m = s.match(RE_FIM); if (m && temLetra(m[1])) return item(m[1], m[2], '', def);
+    if (!temLetra(s)) return { erro: ehNum(s) ? 'Só o número, sem o nome.' : 'Não achei o nome.' };
+    return item(s, null, '', def);
+  }
+  /* linha de planilha sem cabeçalho: adivinha pelo conteúdo de cada célula */
+  function impCelulas(cells, def, map) {
+    cells = cells.map(function (x) { return sstr(x, 400); });
+    if (map) {
+      var nm = cells[map.nome] || '';
+      if (!nm && !cells.some(Boolean)) return null;
+      return item(nm, map.cotas != null ? cells[map.cotas] : null, map.tel != null ? cells[map.tel] : '', def, { apelido: map.apelido != null ? cells[map.apelido] : '' });
+    }
+    var cheias = cells.filter(Boolean); if (!cheias.length) return null;
+    if (cheias.length === 1) return impLinha(cheias[0], def);
+    var nome = '', cot = null, tel = '';
+    cheias.forEach(function (x) {
+      if (cot == null && ehNum(x) && !ehTel(x)) cot = x;
+      else if (!tel && ehTel(x) && !temLetra(x)) tel = x;
+      else if (!nome && temLetra(x)) nome = x;
+    });
+    if (!nome) return { erro: 'Não achei o nome.' };
+    if (cot == null) { var lx = impLinha(nome, def); if (lx && !lx.erro) { if (tel) lx.tel = stel(tel); return lx; } }
+    return item(nome, cot, tel, def);
+  }
+  var CAB = { nome: /^(nomes?|nome completo|cotistas?|membros?|participantes?|pessoas?)$/, cotas: /^(cotas?|qtd\.?|qtde\.?|quantidade( de cotas)?|n[ºo°]? ?de cotas|n[ºo°]?)$/, tel: /^(whats ?app|whats|zap|telefones?|tel\.?|celular|cel\.?|fone|contato)$/, apelido: /^apelidos?$/ };
+  function cabecalho(cells) {
+    var map = {}, n = 0;
+    cells.forEach(function (x, i) { var k = ikey(x); Object.keys(CAB).forEach(function (f) { if (map[f] == null && CAB[f].test(k)) { map[f] = i; n++; } }); });
+    return map.nome != null && n >= 1 ? map : null;
+  }
+  /* rows: lista de linhas, cada uma uma lista de células (texto) */
+  function impRows(rows, def) {
+    def = sint(def, 0, 1000, 1);
+    var res = { itens: [], erros: [], lidas: 0 }, map = null, achou = false;
+    rows.slice(0, IMP_MAX + 50).forEach(function (cells, i) {
+      if (!Array.isArray(cells)) cells = [cells];
+      if (!achou && cells.some(function (x) { return sstr(x, 60); })) {
+        achou = true; map = cells.length > 1 ? cabecalho(cells) : null;
+        if (map || (cells.filter(Boolean).length === 1 && CAB.nome.test(ikey(cells.filter(Boolean)[0])))) return;
+      }
+      var txt = cells.map(function (x) { return sstr(x, 120); }).filter(Boolean).join(' · ');
+      if (/^(total|soma|subtotal)\b/i.test(ikey(txt))) return;
+      var r = impCelulas(cells, def, map); if (!r) return;
+      res.lidas++;
+      if (res.itens.length + res.erros.length >= IMP_MAX) { res.erros.push({ n: i + 1, txt: sstr(txt, 80), motivo: 'Passou do limite de ' + IMP_MAX + ' linhas.' }); return; }
+      if (r.erro) res.erros.push({ n: i + 1, txt: sstr(txt, 80), motivo: r.erro }); else { r.n = i + 1; res.itens.push(r); }
+    });
+    return res;
+  }
+  /* separador do CSV: ; , ou tab, o que mais aparece fora de aspas nas primeiras linhas */
+  function csvSep(txt) {
+    var best = null, top = 0, amostra = txt.split(/\r?\n/).slice(0, 20).join('\n').replace(/"[^"]*"/g, '');
+    [';', '\t', ','].forEach(function (s) { var k = amostra.split(s).length - 1; if (k > top) { top = k; best = s; } });
+    return best;
+  }
+  function csvRows(txt, sep) {
+    var rows = [], row = [], cel = '', q = false, i, ch;
+    for (i = 0; i < txt.length; i++) {
+      ch = txt[i];
+      if (q) { if (ch === '"') { if (txt[i + 1] === '"') { cel += '"'; i++; } else q = false; } else cel += ch; continue; }
+      if (ch === '"' && cel === '') q = true;
+      else if (ch === sep) { row.push(cel); cel = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i + 1] === '\n') i++; row.push(cel); rows.push(row); row = []; cel = ''; if (rows.length > IMP_MAX + 50) return rows; }
+      else cel += ch;
+    }
+    if (cel !== '' || row.length) { row.push(cel); rows.push(row); }
+    return rows;
+  }
+  function htmlTxt(s) { return s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, function (m, d) { return String.fromCharCode(+d); }).replace(/&amp;/g, '&'); }
+  /* planilha .xls que na verdade é HTML (como a que este app exporta) */
+  function htmlRows(txt) {
+    return (txt.match(/<tr[\s\S]*?<\/tr>/gi) || []).slice(0, IMP_MAX + 50).map(function (tr) { return (tr.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) || []).map(htmlTxt); });
+  }
+  /* texto colado ou de arquivo de texto/CSV */
+  function impTexto(txt, def) {
+    txt = String(txt == null ? '' : txt).replace(/^\uFEFF/, '').slice(0, 3e6);
+    if (/^\s*</.test(txt) && /<table/i.test(txt)) return impRows(htmlRows(txt), def);
+    var sep = csvSep(txt);
+    if (sep === ';' || sep === '\t') return impRows(csvRows(txt, sep), def);
+    if (sep === ',') {
+      var rows = csvRows(txt, ','), multi = rows.filter(function (r) { return r.length > 1; }).length;
+      /* vírgula só vira separador quando a maioria das linhas tem colunas (nomes não costumam ter vírgula) */
+      if (multi >= Math.max(1, rows.filter(function (r) { return r.join('').trim(); }).length / 2)) return impRows(rows, def);
+    }
+    return impRows(txt.split(/\r?\n/).map(function (l) { return [l]; }), def);
+  }
+  /* bytes de arquivo de texto: UTF-8, ou Windows-1252 (CSV salvo pelo Excel em português) */
+  function impDecode(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+  function isZip(b) { return b && b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4; }
+
+  /* ---- .xlsx: zip com XML dentro. Lê só a primeira aba, sem biblioteca externa. ---- */
+  var ZIP_MAX = 30e6;
+  function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+  function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 16777216; }
+  function zipDir(b) {
+    var e = -1, i;
+    for (i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (u32(b, i) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('zip');
+    var n = u16(b, e + 10), o = u32(b, e + 16), out = Object.create(null);
+    for (i = 0; i < n && i < 5000; i++) {
+      if (u32(b, o) !== 0x02014b50) throw new Error('zip');
+      var met = u16(b, o + 10), csz = u32(b, o + 20), usz = u32(b, o + 24), fl = u16(b, o + 28), xl = u16(b, o + 30), cl = u16(b, o + 32), lo = u32(b, o + 42);
+      var nome = new TextDecoder().decode(b.subarray(o + 46, o + 46 + fl));
+      out[nome] = { met: met, csz: csz, usz: usz, lo: lo };
+      o += 46 + fl + xl + cl;
+    }
+    return out;
+  }
+  async function zipLer(b, ent) {
+    if (!ent) return null;
+    var o = ent.lo; if (u32(b, o) !== 0x04034b50) throw new Error('zip');
+    var ini = o + 30 + u16(b, o + 26) + u16(b, o + 28), dados = b.subarray(ini, ini + ent.csz);
+    if (ent.usz > ZIP_MAX) throw new Error('grande');
+    if (ent.met === 0) return new TextDecoder().decode(dados);
+    if (ent.met !== 8) throw new Error('zip');
+    if (typeof DecompressionStream === 'undefined') throw new Error('sem-zip');
+    var rd = new Blob([dados]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), partes = [], tam = 0, r;
+    while (!(r = await rd.read()).done) { tam += r.value.length; if (tam > ZIP_MAX) { rd.cancel(); throw new Error('grande'); } partes.push(r.value); }
+    var tudo = new Uint8Array(tam), p = 0; partes.forEach(function (x) { tudo.set(x, p); p += x.length; });
+    return new TextDecoder().decode(tudo);
+  }
+  function colIdx(ref) { var m = /^([A-Z]+)/.exec(ref || ''), n = 0; if (!m) return -1; for (var i = 0; i < m[1].length; i++) n = n * 26 + m[1].charCodeAt(i) - 64; return n - 1; }
+  function xmlTextos(x) { return (x.match(/<t(?:\s[^>]*)?>[\s\S]*?<\/t>|<t\s*\/>/g) || []).map(function (t) { return htmlTxt(t.replace(/^<t[^>]*>|<\/t>$/g, '')); }).join(''); }
+  function numTxt(v) { var n = +v; return isFinite(n) && n === Math.floor(n) && Math.abs(n) < 1e16 ? n.toFixed(0) : String(v); }
+  async function xlsxRows(bytes) {
+    var dir = zipDir(bytes), shared = [];
+    var ss = await zipLer(bytes, dir['xl/sharedStrings.xml']);
+    if (ss) shared = (ss.match(/<si>[\s\S]*?<\/si>|<si\/>/g) || []).map(xmlTextos);
+    var alvo = 'xl/worksheets/sheet1.xml', wb = await zipLer(bytes, dir['xl/workbook.xml']), rel = await zipLer(bytes, dir['xl/_rels/workbook.xml.rels']);
+    if (wb && rel) {
+      var s1 = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(wb) || /<sheet\b[^>]*\bid="([^"]+)"/.exec(wb);
+      var rr = s1 && new RegExp('<Relationship\\b[^>]*Id="' + s1[1].replace(/[^\w-]/g, '') + '"[^>]*>').exec(rel), tg = rr && /Target="([^"]+)"/.exec(rr[0]);
+      if (tg) alvo = tg[1].charAt(0) === '/' ? tg[1].slice(1) : 'xl/' + tg[1].replace(/^\.\//, '');
+    }
+    var sh = await zipLer(bytes, dir[alvo] || dir['xl/worksheets/sheet1.xml']); if (!sh) throw new Error('aba');
+    var rows = [];
+    (sh.match(/<row\b[\s\S]*?<\/row>/g) || []).slice(0, IMP_MAX + 50).forEach(function (rx) {
+      var nr = /<row\b[^>]*\br="(\d+)"/.exec(rx), idx = nr ? +nr[1] - 1 : rows.length, cells = [];
+      (rx.match(/<c\b[^>]*\/>|<c\b[\s\S]*?<\/c>/g) || []).forEach(function (cx, k) {
+        var a = /^<c\b([^>]*)/.exec(cx)[1], ref = /\br="([A-Z]+\d+)"/.exec(a), t = (/\bt="(\w+)"/.exec(a) || [])[1], v = /<v>([\s\S]*?)<\/v>/.exec(cx), col = ref ? colIdx(ref[1]) : k, val = '';
+        if (col < 0 || col > 50) return;
+        if (t === 's') val = v ? shared[+v[1]] || '' : '';
+        else if (t === 'inlineStr') val = xmlTextos(cx);
+        else if (v) val = t === 'n' || !t ? numTxt(v[1]) : htmlTxt(v[1]);
+        cells[col] = val;
+      });
+      for (var j = 0; j < cells.length; j++) if (cells[j] == null) cells[j] = '';
+      if (idx < IMP_MAX + 50) rows[idx] = cells;
+    });
+    for (var i = 0; i < rows.length; i++) if (!rows[i]) rows[i] = [];
+    return rows;
+  }
+  /* arquivo inteiro (bytes) → { itens, erros } */
+  async function impArquivo(bytes, nome, def) {
+    if (isZip(bytes)) {
+      if (/\.(ods|numbers|docx?)$/i.test(nome || '')) throw new Error('formato');
+      return impRows(await xlsxRows(bytes), def);
+    }
+    if (bytes.length > 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new Error('xls-antigo');
+    return impTexto(impDecode(bytes), def);
+  }
+  /* compara com a caixinha: quem é novo, quem já existe e quem repetiu na própria lista */
+  function impPlano(c, res, opt) {
+    opt = opt || {};
+    var have = Object.create(null), vistos = Object.create(null), max = opt.max || 500, livres = max - c.pess.length;
+    c.pess.forEach(function (p) { have[ikey(p.nome)] = p; });
+    var pl = { novos: [], existentes: [], repetidos: [], excedentes: [], erros: res.erros.slice(), cotasNovas: 0 };
+    res.itens.forEach(function (it) {
+      var x = Object.assign({}, it); if (opt.proprio) x.nome = nomeProprio(x.nome);
+      var k = ikey(x.nome);
+      if (vistos[k]) { pl.repetidos.push({ item: x, primeiro: vistos[k] }); return; }
+      vistos[k] = x.n;
+      if (have[k]) { pl.existentes.push({ item: x, p: have[k], muda: !x.semCota && have[k].cotas !== x.cotas }); return; }
+      if (pl.novos.length >= livres) { pl.excedentes.push(x); return; }
+      pl.novos.push(x); pl.cotasNovas += x.cotas;
+    });
+    return pl;
+  }
+
   function cotistas(c) { return c.pess.filter(function (p) { return p.cotas > 0; }); }
 
   function curCx(S) { return S.cxs.find(function (c) { return c.id === S.cur; }) || S.cxs[0]; }
@@ -458,6 +679,7 @@
   CX.cx = { cotistas: cotistas, pk: pk, cnt: cnt, stOf: stOf, cotas: cotas, ativo: ativo, received: received, mulOf: mulOf, mulTot: mulTot, pending: pending, lateP: lateP, autoLate: autoLate, jurosAtr: jurosAtr, ajustaJuros: ajustaJuros, divNota: divNota, JUROS_ATRASO: JUROS_ATRASO };
   CX.loan = { calc: calcL, next: nextI, insSum: insSum, recomp: recomp, outP: outP, lrec: lrec, isLate: isLate, dues: dues, amtOn: amtOn, dueTxt: dueTxt, watch: loansToWatch };
   CX.rifa = { hkey: hkey, nums: rNums, sold: rSold, free: rFree, locked: rLocked, randInt: function (n, rng) { return rRand(n, rng).v; }, draw: rDraw, poolText: rPoolText, stats: rStats, byHolder: rByHolder, byResp: rByResp };
+  CX.imp = { linha: impLinha, rows: impRows, texto: impTexto, csv: csvRows, html: htmlRows, xlsx: xlsxRows, arquivo: impArquivo, decode: impDecode, plano: impPlano, chave: ikey, nomeProprio: nomeProprio, MAX: IMP_MAX };
   CX.hoje = hoje;
   CX.msg = { TN: TN, TD: TD, tpl: tpl, fill: fill, vars: msgVars, waUrl: waUrl };
   CX.rep = { RC: RC, data: rdata, title: rtit, csv: rcsv, csvCell: csvCell, balance: balance, xls: rxls };
